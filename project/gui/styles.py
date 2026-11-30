@@ -2,8 +2,17 @@
 
 from __future__ import annotations
 
+from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QColor, QPalette
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QApplication,
+    QComboBox,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QWidget,
+)
 
 # Explicit light palette — avoids Windows dark-mode making labels unreadable.
 _LIGHT_BG = QColor("#f4f5f7")
@@ -205,6 +214,34 @@ QCheckBox::indicator:checked {
     background-color: #2563eb;
     border-color: #1d4ed8;
 }
+QScrollBar:vertical {
+    background: #f1f5f9;
+    width: 14px;
+    margin: 2px;
+}
+QScrollBar::handle:vertical {
+    background: #94a3b8;
+    min-height: 36px;
+    border-radius: 6px;
+}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0;
+    background: transparent;
+}
+QScrollBar:horizontal {
+    background: #f1f5f9;
+    height: 14px;
+    margin: 2px;
+}
+QScrollBar::handle:horizontal {
+    background: #94a3b8;
+    min-width: 36px;
+    border-radius: 6px;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0;
+    background: transparent;
+}
 """
 
 
@@ -249,6 +286,35 @@ def set_mode_banner(label: QLabel, mode: str, text: str) -> None:
         style.polish(label)
 
 
+class _WheelScrollsPage(QObject):
+    """Send the mouse wheel to the page, not to a combo box or the plot."""
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if event.type() != QEvent.Type.Wheel:
+            return False
+        if isinstance(obj, QComboBox) and obj.view() is not None and obj.view().isVisible():
+            return False
+        canvas = "FigureCanvas" in type(obj).__name__
+        if not canvas and not isinstance(obj, (QComboBox, QAbstractSpinBox)):
+            return False
+        parent = obj.parentWidget() if isinstance(obj, QWidget) else None
+        target = None
+        delta = event.angleDelta().y()
+        while parent is not None:
+            if isinstance(parent, QScrollArea):
+                bar = parent.verticalScrollBar()
+                can_up = delta > 0 and bar.value() > bar.minimum()
+                can_down = delta < 0 and bar.value() < bar.maximum()
+                if can_up or can_down:
+                    target = parent
+                    break
+            parent = parent.parentWidget()
+        if target is None:
+            return False
+        QApplication.sendEvent(target.viewport(), event)
+        return True
+
+
 def apply_app_style(widget: QWidget) -> None:
     """Force light theme + stylesheet so Settings labels stay readable."""
     app = widget if isinstance(widget, QApplication) else QApplication.instance()
@@ -256,6 +322,10 @@ def apply_app_style(widget: QWidget) -> None:
         app.setStyle("Fusion")
         app.setPalette(_build_light_palette())
         app.setStyleSheet(APP_STYLESHEET)
+        if getattr(app, "_wheel_scrolls_page", None) is None:
+            filt = _WheelScrollsPage(app)
+            app.installEventFilter(filt)
+            app._wheel_scrolls_page = filt
     else:
         widget.setPalette(_build_light_palette())
         widget.setStyleSheet(APP_STYLESHEET)

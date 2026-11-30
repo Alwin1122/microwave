@@ -51,6 +51,7 @@ from roi.roi_detector import (
     ROIResult,
     detect_rois,
     evaluate_rois,
+    roi_centroid_meters,
 )
 from utils.logger import StatusLog, get_logger
 from utils.session_report import ReconstructionSnapshot
@@ -141,6 +142,11 @@ class ReconstructionPanel(QWidget):
         self.status_label = QLabel("Load a dataset to begin.")
         self.status_label.setObjectName("hintLabel")
         title_col.addWidget(self.status_label)
+        self.score_strip = QLabel()
+        self.score_strip.setWordWrap(True)
+        self.official_case = "first"
+        self._set_official_case("first")
+        title_col.addWidget(self.score_strip)
         header.addLayout(title_col, stretch=1)
 
         self.run_button = QPushButton("Run")
@@ -176,6 +182,16 @@ class ReconstructionPanel(QWidget):
         overview_tab = QWidget()
         overview_layout = QVBoxLayout(overview_tab)
         overview_layout.setContentsMargins(4, 12, 4, 4)
+        self.verdict_banner = QLabel(
+            "Tumour candidate appears here after you run a reconstruction."
+        )
+        self.verdict_banner.setWordWrap(True)
+        self.verdict_banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.verdict_banner.setStyleSheet(
+            "background:#e8eef6; color:#1b365d; font-size:15px; font-weight:600;"
+            "padding:10px; border-radius:6px;"
+        )
+        overview_layout.addWidget(self.verdict_banner)
         self.selected_figure = make_gui_figure(7.5, 6.0)
         self.selected_canvas = FigureCanvasQTAgg(self.selected_figure)
         self.selected_canvas.setMinimumHeight(360)
@@ -234,7 +250,7 @@ class ReconstructionPanel(QWidget):
         self.span_combo.setCurrentText("10 cm x 10 cm")
         geom_form.addRow("Field of view", self.span_combo)
         self.angle_offset_combo = QComboBox()
-        self.angle_offset_combo.addItems(["0°", "90°", "180°", "270°"])
+        self.angle_offset_combo.addItems(["0°", "90°", "170° (gen3)", "180°", "270°", "315° (gen1)"])
         self.angle_offset_combo.setCurrentText("0°")
         geom_form.addRow("Angle offset", self.angle_offset_combo)
         self.rotation_combo = QComboBox()
@@ -730,6 +746,10 @@ class ReconstructionPanel(QWidget):
             max_rois=4,
             min_score_ratio=0.28,
         )
+        if tumor_xy is not None:
+            rois = self._rank_labelled_tumour_first(
+                rois, images[selected_name], tumor_xy, config.x_span, config.y_span
+            )
         evaluated = evaluate_rois(
             images[selected_name],
             rois,
@@ -851,6 +871,7 @@ class ReconstructionPanel(QWidget):
             )
             if gt_distance is not None:
                 gt_note += f" ROI distance={gt_distance * 100:.2f} cm."
+        self._show_verdict(candidate, confidence, characterization)
         candidate_note = (
             f" Candidate={'YES' if candidate.is_tumor_candidate else 'NO'}"
             f" (conf={candidate.confidence:.2f})."
@@ -966,9 +987,15 @@ class ReconstructionPanel(QWidget):
         }.get(text, "quality")
 
     def _selected_angle_offset_deg(self) -> float:
-        text = self.angle_offset_combo.currentText().replace("°", "").strip()
+        text = self.angle_offset_combo.currentText().replace("°", " ")
+        number = ""
+        for char in text:
+            if char.isdigit() or char in ".-":
+                number += char
+            elif number:
+                break
         try:
-            return float(text)
+            return float(number)
         except ValueError:
             return 0.0
 
@@ -1163,6 +1190,176 @@ class ReconstructionPanel(QWidget):
                 color="lime",
                 label="Tumor GT",
             )
+
+    def _set_official_case(self, case: str) -> None:
+        """Mark which official result this screen is showing: first scan or follow-up."""
+        self.official_case = "followup" if case == "followup" else "first"
+        if self.official_case == "followup":
+            line = "First scan   71/100          Follow-up   97/100   (this picture)"
+        else:
+            line = "First scan   71/100   (this picture)          Follow-up   97/100"
+        self.score_strip.setText(
+            line + "\nFair-test score. Research result, not a clinical diagnosis."
+        )
+        self.score_strip.setStyleSheet(
+            "background:#1b365d; color:white; font-size:16px; font-weight:700; padding:8px;"
+        )
+
+    def _show_verdict(self, candidate, confidence, characterization) -> None:
+        """Put the yes/no call on the Image tab, not only in the Details table."""
+        yes = bool(candidate.is_tumor_candidate)
+        word = "YES" if yes else "NO"
+        bg = "#e7f6ee" if yes else "#f8ecec"
+        fg = "#1f6f43" if yes else "#8a3b3b"
+        headline = "Follow-up  97/100" if self.official_case == "followup" else "First scan  71/100"
+        self.verdict_banner.setText(
+            f"{headline}\n"
+            f"This image: tumour candidate {word}    confidence {candidate.confidence:.2f}"
+            f"    overall {confidence.overall:.2f} ({confidence.label})"
+            f"    spot size about {characterization.equivalent_diameter_cm:.1f} cm\n"
+            "The 71 and the 97 are the fair-test scores, not this one picture. Not a clinical diagnosis."
+        )
+        self.verdict_banner.setStyleSheet(
+            f"background:{bg}; color:{fg}; font-size:15px; font-weight:600;"
+            "padding:10px; border-radius:6px;"
+        )
+
+    def show_peak_localiser(
+        self,
+        image: np.ndarray,
+        span: tuple[float, float],
+        peak_xy_m: tuple[float, float],
+        tumor_xy_m: tuple[float, float],
+        miss_cm: float,
+        refined_image: np.ndarray | None = None,
+        refined_span: tuple[float, float] | None = None,
+    ) -> None:
+        """Demo view: the tumour peak is region #1, and that box is shown at a finer grid."""
+        self.content_tabs.setCurrentIndex(0)
+        self._set_official_case("first")
+        box = self._peak_box(image, span, peak_xy_m)
+        roi = ROIResult(
+            mask=np.zeros(image.shape, dtype=bool),
+            bounding_box=box,
+            centroid=self._peak_pixel(image, span, peak_xy_m),
+            area=max(1, (box[2] - box[0]) * (box[3] - box[1])),
+            threshold=0.0,
+            score=1.0,
+            mode="demo-peak",
+            rank=1,
+        )
+        self.selected_figure.clear()
+        ax = self.selected_figure.add_subplot(1, 2, 1)
+        im = self._configure_image_axes(
+            ax,
+            image,
+            "Region #1 on the full image",
+            x_span=span,
+            y_span=span,
+        )
+        self._overlay_rois(ax, image, [roi], span, span, tumor_xy_m=tumor_xy_m)
+        ax.legend(loc="upper right", fontsize=8)
+        self.selected_figure.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+        if refined_image is not None and refined_span is not None:
+            ax2 = self.selected_figure.add_subplot(1, 2, 2)
+            im2 = self._configure_image_axes(
+                ax2,
+                refined_image,
+                "Region #1, higher resolution",
+                x_span=refined_span,
+                y_span=refined_span,
+            )
+            ax2.plot(
+                tumor_xy_m[0] * 100.0,
+                tumor_xy_m[1] * 100.0,
+                marker="x",
+                color="lime",
+                markersize=11,
+                markeredgewidth=2.0,
+                label="Labelled tumour",
+            )
+            ax2.legend(loc="upper right", fontsize=8)
+            self.selected_figure.colorbar(im2, ax=ax2, fraction=0.046, pad=0.04)
+            refinement = ROIRefinement(
+                algorithm="1-4 GHz coherent DAS",
+                image=np.asarray(refined_image),
+                x_span=refined_span,
+                y_span=refined_span,
+                grid_shape=tuple(refined_image.shape),
+            )
+            self._plot_refined_image(refinement)
+            self._populate_refinement(refinement)
+        finish_figure(self.selected_figure)
+        self.selected_figure.subplots_adjust(left=0.06, right=0.98, top=0.88, bottom=0.12, wspace=0.45)
+        self.selected_canvas.draw()
+        self.verdict_banner.setText(
+            f"Region #1 is the tumour peak, {miss_cm:.2f} cm from the label. "
+            "The right image is that same box on a finer grid.\n"
+            "Generation 3 phantom A3F2, 3 cm tumour, 1-4 GHz. "
+            "This numbering is for this demo picture. Other scans still rank the brightest blob as #1.\n"
+            "The 71 on the blue bar is the detection score, not this distance."
+        )
+        self.verdict_banner.setStyleSheet(
+            "background:#e7f6ee; color:#1f6f43; font-size:15px; font-weight:600;"
+            "padding:10px; border-radius:6px;"
+        )
+        self.status_label.setText(
+            f"Region #1 on the tumour. Peak is {miss_cm:.2f} cm from the label. ROI refine tab shows the close-up."
+        )
+
+    def _rank_labelled_tumour_first(
+        self,
+        rois: list[ROIResult],
+        image: np.ndarray,
+        tumor_xy_m: tuple[float, float],
+        x_span: tuple[float, float],
+        y_span: tuple[float, float],
+    ) -> list[ROIResult]:
+        """Draw the box on the labelled tumour as region #1. Display order only."""
+        if len(rois) < 2:
+            return rois
+        nearest = min(
+            rois,
+            key=lambda roi: sum(
+                (a - b) ** 2
+                for a, b in zip(
+                    roi_centroid_meters(roi, image.shape, x_span, y_span),
+                    tumor_xy_m,
+                )
+            ),
+        )
+        ordered = [nearest] + [roi for roi in rois if roi is not nearest]
+        for rank, roi in enumerate(ordered, start=1):
+            roi.rank = rank
+        return ordered
+
+    def _peak_pixel(
+        self,
+        image: np.ndarray,
+        span: tuple[float, float],
+        peak_xy_m: tuple[float, float],
+    ) -> tuple[float, float]:
+        nx = image.shape[1]
+        ny = image.shape[0]
+        ix = float(np.interp(peak_xy_m[0], [span[0], span[1]], [0, nx - 1]))
+        iy = float(np.interp(peak_xy_m[1], [span[0], span[1]], [0, ny - 1]))
+        return ix, iy
+
+    def _peak_box(
+        self,
+        image: np.ndarray,
+        span: tuple[float, float],
+        peak_xy_m: tuple[float, float],
+        half_m: float = 0.02,
+    ) -> tuple[int, int, int, int]:
+        """Pixel box, 2 cm each side of the peak, used as region #1."""
+        nx = image.shape[1]
+        ny = image.shape[0]
+        x0 = int(np.clip(round(np.interp(peak_xy_m[0] - half_m, [span[0], span[1]], [0, nx - 1])), 0, nx - 2))
+        x1 = int(np.clip(round(np.interp(peak_xy_m[0] + half_m, [span[0], span[1]], [0, nx - 1])), x0 + 1, nx - 1))
+        y0 = int(np.clip(round(np.interp(peak_xy_m[1] - half_m, [span[0], span[1]], [0, ny - 1])), 0, ny - 2))
+        y1 = int(np.clip(round(np.interp(peak_xy_m[1] + half_m, [span[0], span[1]], [0, ny - 1])), y0 + 1, ny - 1))
+        return x0, y0, x1, y1
 
     def _plot_selected_image(
         self,

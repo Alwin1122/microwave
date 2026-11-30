@@ -1,0 +1,167 @@
+{
+  "file": "fd_data_gen_three_s21.mat",
+  "scan_index": 0,
+  "phantom": "A2F12",
+  "generation_file": "gen3 S21 (metadata index 0 matches the A2F1 label used in the report)",
+  "tumor_cm": [
+    -2.25,
+    2.25
+  ],
+  "diameter_cm": 3.0,
+  "geometry": {
+    "angle_deg": 0.0,
+    "clockwise": false,
+    "flip_x": false,
+    "flip_y": false,
+    "span_deg": 360.0,
+    "phase_delay": false,
+    "clutter": "rotational_mean",
+    "wave_speed": 210000000.0,
+    "radius_m": 0.18,
+    "pick": "quality"
+  },
+  "selected": "DAS",
+  "scores": {
+    "DAS": 0.6968724802362344,
+    "DMAS": 0.36708053644772154,
+    "DMAS-D4": 0.30427273315401093
+  },
+  "snr_scr_contrast": {
+    "DAS": {
+      "snr": 1.6969038579844944,
+      "scr": 7.824307054810834,
+      "contrast": 0.9857476204192958
+    },
+    "DMAS": {
+      "snr": 0.7185870153868841,
+      "scr": 9.65713051816113,
+      "contrast": 1.0712542512350243
+    },
+    "DMAS-D4": {
+      "snr": 1.0100492184390415,
+      "scr": 3.4367907519952956,
+      "contrast": 2.5128994261697875
+    }
+  },
+  "rois": [
+    {
+      "rank": 1,
+      "bounding_box": [
+        21,
+        33,
+        26,
+        38
+      ],
+      "centroid_px": [
+        23.0,
+        35.0
+      ],
+      "centroid_cm": [
+        -1.6190476190476186,
+        0.6666666666666667
+      ],
+      "area": 25,
+      "score": 0.728415892646396,
+      "is_tumor_candidate": true,
+      "confidence": 1.0,
+      "ring_excess": 1.972116473933607,
+      "gt_distance_cm": 1.7044193590410557
+    },
+    {
+      "rank": 2,
+      "bounding_box": [
+        31,
+        34,
+        36,
+        39
+      ],
+      "centroid_px": [
+        33.0,
+        36.0
+      ],
+      "centroid_cm": [
+        0.28571428571428636,
+        0.8571428571428577
+      ],
+      "area": 25,
+      "score": 0.6952644219661408,
+      "is_tumor_candidate": true,
+      "confidence": 0.988159320516262,
+      "ring_excess": 1.7753933816544716,
+      "gt_distance_cm": 2.893077593011234
+    },
+    {
+      "rank": 3,
+      "bounding_box": [
+        36,
+        27,
+        41,
+        32
+      ],
+      "centroid_px": [
+        38.0,
+        29.0
+      ],
+      "centroid_cm": [
+        1.2380952380952381,
+        -0.4761904761904759
+      ],
+      "area": 25,
+      "score": 0.5497291578240346,
+      "is_tumor_candidate": false,
+      "confidence": 0.5922854691919113,
+      "ring_excess": 1.322775386516189,
+      "gt_distance_cm": 4.427067076800885
+    },
+    {
+      "rank": 4,
+      "bounding_box": [
+        19,
+        11,
+        40,
+        29
+      ],
+      "centroid_px": [
+        28.833369278950155,
+        19.008967641666107
+      ],
+      "centroid_cm": [
+        -0.5079296611523509,
+        -2.3792442587302647
+      ],
+      "area": 130,
+      "score": 0.5103483093047895,
+      "is_tumor_candidate": true,
+      "confidence": 0.8671073144817694,
+      "ring_excess": 4.529064380563046,
+      "gt_distance_cm": 4.946181504198959
+    }
+  ],
+  "localization_cm": [
+    -1.6190476190476186,
+    0.6666666666666667
+  ],
+  "gt_distance_cm": 1.7044193590410557,
+  "refine": {
+    "algorithm": "DAS",
+    "grid": [
+      96,
+      96
+    ],
+    "x_span_m": [
+      -0.019999999999999997,
+      -0.012380952380952381
+    ],
+    "y_span_m": [
+      0.0028571428571428636,
+      0.010476190476190472
+    ],
+    "peak": 0.09351280095678827,
+    "mean": 0.0859922782005761
+  },
+  "region1_cm": [
+    -1.6190476190476186,
+    0.6666666666666667
+  ],
+  "region1_rank": 1
+}

@@ -611,7 +611,13 @@ def classify_tumor_candidate(
     suspicion_threshold: float = 0.45,
     gt_distance_cm: float | None = None,
 ) -> TumorCandidateResult:
-    """Return a binary tumor-candidate decision with a compact explanation."""
+    """Return a binary tumor-candidate decision with a compact explanation.
+
+    0.45 is a fixed gate on this untrained image score. It was not fit on
+    UM-BMID and it is not the saved model alarm. The trained yes/no cut is the
+    Youden point stored with the model. This gate is only the comparison
+    checker that does not train.
+    """
     features = tumor_likelihood_features(image, roi)
     score = float(features["suspicion"])
 

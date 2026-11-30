@@ -299,6 +299,15 @@ def write(data: dict) -> None:
             "but cannot add information that is not in the scan.",
             body,
         ),
+        Paragraph(
+            "<b>Why 0.50 and why 0.45.</b> They are two different gates. "
+            "0.50 is the midpoint of a probability: call a tumour when the trained model says a tumour is at least as likely as healthy. "
+            "It is only the reporting baseline. The alarm that is saved is chosen on training phantoms only, at the cut where "
+            "(tumours found) minus (healthy scans called tumour) is largest. That saved cut is about 0.51 for a first scan and about 0.66 for a follow-up. "
+            "0.45 is not that alarm. It is the fixed gate on the untrained image checker (a bright spot looks tumour-like if its hand-written score reaches 0.45). "
+            "That 0.45 was not measured as the best cut on these breasts. The checker is shown only as the grey comparison, and it scores about 50.",
+            body,
+        ),
         Paragraph("4. Comparing with an earlier healthy scan (monitoring)", h2),
         Paragraph(
             "The biggest problem is the background: skin, fat and inner tissue echo much more strongly than a tumour. "
@@ -446,6 +455,70 @@ def write(data: dict) -> None:
         "Size and diameter may borrow a little from the recording session, as position did; the \"recording details only\" column shows that ceiling.",
         "No benign vs malignant labels exist in this dataset. \"BI-RADS\" in the metadata is breast density, not cancer risk. "
         "Criticality in this report is the Born volume index defined in section 10, not a clinical category.",
+    ):
+        story.append(Paragraph("&bull; " + text, body))
+
+    slides = PROJECT / "results" / "slides"
+    story.append(Paragraph("13. Two figures for a report or a slide", h2))
+    story.append(Paragraph(
+        "These are the same two pictures saved under results/slides/. "
+        "The first is the fair-test score. The second is one example image, not the score.",
+        body,
+    ))
+    story.append(Image(str(slides / "01_detection_scores.png"), width=16.6 * cm, height=9.4 * cm))
+    story.append(Paragraph(
+        "<b>How to read the bar chart.</b> Each bar is a tumour-versus-healthy score out of 100. "
+        "Pick one tumour scan and one healthy scan at random: how often does the tumour scan get the higher score? "
+        "The dashed line at 50 is a coin flip. "
+        f"The grey bar is the image rule with no training ({score(det['rule_based']['auc'])}). "
+        f"The middle bar is the official first scan ({score(mean(det, 'auc'))}): a forest on signal plus image features, "
+        "chosen inside the training phantoms and scored once on phantoms it had not seen. "
+        f"The right bar is the follow-up ({score(mean(tdet, 'auc'))}), after subtracting earlier healthy scans of the same breast. "
+        "The 71 is not the percentage of scans labelled correctly. At the saved alarm cut-off the first scan finds about "
+        f"{pct(mean(det, 'tuned_sensitivity'))} of tumours and clears about {pct(mean(det, 'tuned_specificity'))} of healthy scans.",
+        body,
+    ))
+    story.append(Image(str(slides / "02_gen3_tumour_and_healthy.png"), width=16.6 * cm, height=9.4 * cm))
+    story.append(Paragraph(
+        "<b>How to read the pair of images.</b> Both pictures are phantom A14F1 in generation 3, "
+        "reconstructed the same way: empty chamber removed, the part that looks the same from every antenna removed, "
+        "then a coherent image using only 1–4 GHz. The left scan has a labelled 3 cm tumour. The right scan is healthy tissue from the same phantom. "
+        "The white dot is the brightest peak, which is the localiser. The green cross is the labelled tumour position; "
+        "it is drawn afterwards and is not used to place the box. The cyan box is the untrained image rule. "
+        "On this pair the rule says YES on the tumour (confidence 0.83) and YES on the healthy scan (confidence 0.84). "
+        "The bright centre is shared tissue, so a bright spot by itself is not a tumour. "
+        "That is why the grey bar is 50 and why this one picture must not be quoted as the 71. "
+        "The 71 is the bar chart, counted over every fair phantom, not over this breast.",
+        body,
+    ))
+
+    story.append(Paragraph("14. Testing methods to use", h2))
+    story.append(Paragraph(
+        "A new idea is adopted only if it raises the official number on the tests below. "
+        "A higher number on a different split, a subset, or a single picture does not replace it.",
+        body,
+    ))
+    for text in (
+        "<b>1. Fair session test.</b> Keep only sittings that contain both a tumour scan and a healthy scan. "
+        "Inside each sitting, use the same number of each. This stops the recording session from giving the answer away.",
+        "<b>2. Phantom-grouped folds.</b> StratifiedGroupKFold, outer 5 folds, repeated 3 times. "
+        "A phantom name is never in both the training fold and the test fold.",
+        "<b>3. Nested choice.</b> Feature family, model, training pool and the alarm cut-off are chosen on an inner 4-fold split of the training phantoms only. "
+        "The outer fold is scored once.",
+        "<b>4. Leakage check.</b> A second model sees only antenna radius, sitting number and generation. "
+        "It must stay near 50. If it does not, the test is leaking the label.",
+        "<b>5. Two reported numbers.</b> The score out of 100 (area under the ROC curve) and the alarm "
+        "(tumours found, healthy scans cleared) at the Youden cut-off chosen on training phantoms. Do not quote only one of them.",
+        "<b>6. Generation split.</b> Report older phantoms (gen1) and newest phantoms (gen3) separately. "
+        "Leave generation 2 out of the follow-up test: its tumour scans and healthy scans were different sittings.",
+        "<b>7. Geometry held-out half.</b> Antenna layout and wave speed for gen3 are fitted on one half of the tumour positions and checked on the other half. "
+        "Quote the held-out miss, not only the fit on every tumour.",
+        "<b>8. Side checks stay side checks.</b> Signal-only (about 69), scattering formulas, the sinogram network (50) and the PCA logistic (45) "
+        "are written down and do not replace the nested 71 unless they beat it on tests 1–3.",
+        "<b>9. Formula checks.</b> Unit tests cover the breast-window length, the criticality bins, a symmetric shell leaving no rotational residual, "
+        "and the rule that every published comparison states its restriction.",
+        "<b>10. One new scan in the GUI.</b> The Image-tab banner is a research call on that picture. "
+        "It is not a substitute for the fair test, and it is not a clinical diagnosis.",
     ):
         story.append(Paragraph("&bull; " + text, body))
     story.append(PageBreak())

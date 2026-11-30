@@ -31,6 +31,7 @@ import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFileDialog,
     QFormLayout,
@@ -894,9 +895,9 @@ class MainWindow(QMainWindow):
         self._auto_continue_to_reconstruction = False
 
         tabs = QTabWidget()
-        tabs.addTab(self.upload_page, "Acquisition")
-        tabs.addTab(self.preprocessing_panel, "Preprocessing")
-        tabs.addTab(self.reconstruction_panel, "Reconstruction")
+        tabs.addTab(self._page_scroll(self.upload_page), "Acquisition")
+        tabs.addTab(self._page_scroll(self.preprocessing_panel), "Preprocessing")
+        tabs.addTab(self._page_scroll(self.reconstruction_panel), "Reconstruction")
         self.setCentralWidget(tabs)
 
         toolbar = QToolBar("Session")
@@ -907,6 +908,11 @@ class MainWindow(QMainWindow):
             "Copy the latest auto-saved report (and figures) to a folder you choose"
         )
         self.report_action.triggered.connect(self._download_final_report)
+        self.demo_action = toolbar.addAction("Demo: A3F2")
+        self.demo_action.setToolTip(
+            "Load gen3 phantom A3F2 (3 cm tumour), apply the gen3 layout, and show region #1 on the label."
+        )
+        self.demo_action.triggered.connect(self._run_a3f2_demo)
         self.auto_report_label = QLabel("Auto-report: waiting for pipeline…")
         self.auto_report_label.setObjectName("hintLabel")
         toolbar.addWidget(self.auto_report_label)
@@ -927,6 +933,73 @@ class MainWindow(QMainWindow):
             (Path(__file__).resolve().parent.parent / "results")
         )
         self._latest_report_paths: dict[str, str] = {}
+
+    def _page_scroll(self, page: QWidget) -> QScrollArea:
+        """Let a full module page scroll when the window is shorter than its content."""
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setFrameShape(QScrollArea.Shape.NoFrame)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        area.setWidget(page)
+        return area
+
+    def _run_a3f2_demo(self) -> None:
+        """One click: the labelled gen3 scan, the gen3 layout, and region #1 on the tumour."""
+        fd_path = (
+            Path(__file__).resolve().parent.parent.parent
+            / "umbmid"
+            / "simple-clean"
+            / "matlab-data3"
+            / "fd_data_gen_three_s11.mat"
+        )
+        if not fd_path.is_file():
+            QMessageBox.warning(
+                self,
+                "Demo file missing",
+                f"Could not find the gen3 cube:\n{fd_path}",
+            )
+            return
+        from data_loader.bmid_loader import list_bmid_scans
+
+        scan_index = None
+        for scan in list_bmid_scans(str(fd_path)):
+            if (
+                scan.phant_id == "A3F2"
+                and scan.has_tumor
+                and scan.tum_diam_cm is not None
+                and abs(float(scan.tum_diam_cm) - 3.0) < 1e-6
+            ):
+                scan_index = int(scan.index)
+                break
+        if scan_index is None:
+            QMessageBox.warning(self, "Demo scan missing", "A3F2 with a 3 cm tumour was not in the gen3 cube.")
+            return
+
+        self.demo_action.setEnabled(False)
+        self.auto_report_label.setText("Demo: loading A3F2…")
+        QApplication.processEvents()
+        self.upload_page.load_dataset_from_path(str(fd_path), scan_index=scan_index)
+        panel = self.reconstruction_panel
+        panel.radius_combo.setCurrentText("18 cm")
+        panel.speed_combo.setCurrentText("2.1e8 m/s")
+        panel.span_combo.setCurrentText("12 cm x 12 cm")
+        panel.rotation_combo.setCurrentText("CW")
+        panel.angle_offset_combo.setCurrentText("170° (gen3)")
+        panel.phase_delay_combo.setCurrentText("On (BMID)")
+        panel.arc_combo.setCurrentText("355° (BMID)")
+        panel.clutter_combo.setCurrentText("Rotational mean")
+        panel.grid_combo.setCurrentText("64x64")
+        self._tabs.setCurrentIndex(2)
+        self.auto_report_label.setText("Demo: reconstructing…")
+        QApplication.processEvents()
+        panel.on_run_clicked()
+        for index in range(panel.content_tabs.count()):
+            if panel.content_tabs.tabText(index) == "Compare":
+                panel.content_tabs.setCurrentIndex(index)
+                break
+        self.auto_report_label.setText("Demo: A3F2 ready. Region #1 is the tumour.")
+        self.demo_action.setEnabled(True)
 
     def _on_dataset_loaded(self, dataset: MicrowaveDataset) -> None:
         self._session_dataset = dataset

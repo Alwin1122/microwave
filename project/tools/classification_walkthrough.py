@@ -262,9 +262,12 @@ def append_steps(story: list, st: dict, P) -> None:
     story.append(P("Step 53. The yes/no cut-off", st, "h3"))
     story.append(P(
         "The model outputs a probability p. A scan is called tumour when p is at least t. "
-        "t = 0.5 is reported, but it is not the official alarm. "
+        "t = 0.5 is the midpoint of that probability: tumour is at least as likely as healthy. "
+        "It is reported so the default and the tuned alarm can be compared. It is not the official alarm. "
         "The official t is chosen on the training phantoms only, at the point where "
-        "the true-positive rate minus the false-positive rate is largest (the Youden point).",
+        "the true-positive rate minus the false-positive rate is largest (the Youden point). "
+        "A different number, 0.45, is the fixed gate on the untrained image checker. "
+        "It was not fit on these breasts, and the saved models do not use it.",
         st,
     ))
     story.append(P(

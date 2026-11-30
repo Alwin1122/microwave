@@ -51,6 +51,14 @@ def grouped_folds(y_strat: np.ndarray, groups: np.ndarray, n_folds: int = N_FOLD
 
 
 def binary_metrics(y: np.ndarray, score: np.ndarray, threshold: float = 0.5) -> dict[str, float]:
+    """Score a yes/no alarm.
+
+    ``threshold`` 0.5 is the midpoint of a probability: call a tumour when the
+    model says tumour is at least as likely as healthy. It is the reporting
+    baseline. The saved alarm is a different number, the Youden cut
+    (highest true-positive rate minus false-positive rate) chosen on training
+    phantoms only. AUC does not use this cut.
+    """
     pred = (score >= threshold).astype(int)
     tn, fp, fn, tp = confusion_matrix(y, pred, labels=[0, 1]).ravel()
     return {

@@ -332,6 +332,7 @@ def evaluate(table: dict, fair: np.ndarray, repeats: int, label: str, done: dict
         }
         truth = task.target[idx]
         if task.kind == "binary":
+            # 0.45 is the untrained image-rule gate in classify_tumor_candidate, not the model alarm.
             result["rule_based"] = binary_metrics(truth, table["X"][idx, names.index(RULE)], 0.45)
             result["chance_auc"] = 0.5
         elif task.kind == "multiclass":
