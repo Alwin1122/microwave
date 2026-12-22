@@ -4,6 +4,10 @@ A desktop app for microwave breast-imaging research. It takes raw scan data, cle
 
 This is a research and learning project. It is not a medical device and must not be used for diagnosis.
 
+![The preprocessing screen, showing plots of the bundled sample signal](docs/preprocessing.png)
+
+*The preprocessing step, running on the bundled sample file.*
+
 ## How it works
 
 ```mermaid
